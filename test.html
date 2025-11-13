@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>PDF Viewer Example</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            padding: 10px;
+        }
+        #controls {
+            margin-bottom: 10px;
+        }
+        input[type="text"] {
+            width: 300px;
+            padding: 5px;
+        }
+        button {
+            padding: 5px 10px;
+            margin-left: 5px;
+        }
+        canvas {
+            border: 1px solid black;
+        }
+    </style>
+</head>
+<body>
+    <div id="controls">
+        <input type="file" id="fileInput" accept=".pdf,.ofd" />
+        <br><br>
+        <input type="text" id="urlInput" placeholder="输入文件名或URL，如 out.ofd 或 https://example.com/file.ofd" />
+        <button id="fetchBtn">Fetch 文件</button>
+    </div>
+
+    <canvas id="pdfCanvas"></canvas>
+
+    <script>
+        // 设置 AscViewer 全局对象
+        window.AscViewer = {
+            baseEngineUrl: "./",  // drawingfile.wasm 的路径
+            onLoadModule: function() {
+                console.log("WASM module loaded");
+                initFonts();
+            }
+        };
+    </script>
+
+    <!-- 加载 drawingfile.js，它会自动加载 drawingfile.wasm -->
+    <script src="drawingfile.js"></script>
+
+    <script>
+        async function initFonts() {  
+            // 初始化字体系统(必需)  
+            if (window.g_fonts_selection_bin) {  
+                window.AscViewer.InitializeFonts();  
+            }  
+        }        
+        async function renderFromArrayBuffer(arrayBuffer) {
+
+            const file = new window.AscViewer.CDrawingFile();
+            const error = file.loadFromData(arrayBuffer);
+
+            if (error !== 0) {
+                console.error("Failed to open PDF, error code:", error);
+                return;
+            }
+
+            const pages = file.getPages();
+            if (pages.length === 0) {
+                console.error("No pages found");
+                return;
+            }
+
+            const firstPage = pages[0];
+            console.log("Page dimensions:", firstPage.W, "x", firstPage.H);
+
+            const canvas = document.getElementById('pdfCanvas');
+            const width = firstPage.W;
+            const height = firstPage.H;
+
+            canvas.width = width;
+            canvas.height = height;
+
+            const pixmapPtr = file.getPagePixmap(0, width, height, 0xFFFFFF);
+            if (pixmapPtr) {
+                const pixelData = file.getUint8ClampedArray(pixmapPtr, width * height * 4);
+                const ctx = canvas.getContext('2d');
+                const imageData = new ImageData(pixelData, width, height);
+                ctx.putImageData(imageData, 0, 0);
+                file.free(pixmapPtr);
+                console.log("First page rendered successfully");
+            } else {
+                console.error("Failed to get pixmap");
+            }
+        }
+
+        // 1️⃣ 上传文件方式
+        document.getElementById('fileInput').addEventListener('change', async (event) => {
+            const file = event.target.files[0];
+            if (!file) return;
+            const arrayBuffer = await file.arrayBuffer();
+            renderFromArrayBuffer(arrayBuffer);
+        });
+
+        // 2️⃣ 通过 URL fetch 文件
+        document.getElementById('fetchBtn').addEventListener('click', async () => {
+            const url = document.getElementById('urlInput').value.trim();
+            if (!url) {
+                alert('请输入文件名或 URL');
+                return;
+            }
+
+            try {
+                const response = await fetch(url);
+                if (!response.ok) throw new Error('Network response was not ok');
+                const arrayBuffer = await response.arrayBuffer();
+                renderFromArrayBuffer(arrayBuffer);
+            } catch (err) {
+                console.error('Fetch failed:', err);
+                alert('无法加载文件，请检查路径或网络连接');
+            }
+        });
+    </script>
+</body>
+</html>
