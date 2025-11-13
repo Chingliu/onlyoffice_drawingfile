@@ -1,0 +1,84 @@
+<!DOCTYPE html>  
+<html>  
+<head>  
+    <meta charset="UTF-8">  
+    <title>PDF Viewer Example</title>  
+</head>  
+<body>  
+    <canvas id="pdfCanvas" style="border: 1px solid black;"></canvas>  
+      
+    <script>  
+        // 设置 AscViewer 全局对象  
+        window.AscViewer = {  
+            baseEngineUrl: "./",  // drawingfile.wasm 的路径  
+            onLoadModule: function() {  
+                console.log("WASM module loaded");  
+                initPDF();  
+            }  
+        };  
+    </script>  
+      
+    <!-- 加载 drawingfile.js,它会自动加载 drawingfile.wasm -->  
+    <script src="drawingfile.js"></script>  
+      
+    <script>  
+        async function initPDF() {  
+            // 初始化字体系统(必需)  
+            if (window.g_fonts_selection_bin) {  
+                window.AscViewer.InitializeFonts();  
+            }  
+              
+            // 加载 PDF 文件  
+            const response = await fetch('out.ofd');  
+            const arrayBuffer = await response.arrayBuffer();  
+              
+            // 创建文件对象  
+            const file = new window.AscViewer.CDrawingFile();  
+            const error = file.loadFromData(arrayBuffer);  
+              
+            if (error !== 0) {  
+                console.error("Failed to open PDF, error code:", error);  
+                return;  
+            }  
+              
+            // 获取页面信息  
+            const pages = file.getPages();  
+            if (pages.length === 0) {  
+                console.error("No pages found");  
+                return;  
+            }  
+              
+            const firstPage = pages[0];  
+            console.log("Page dimensions:", firstPage.W, "x", firstPage.H);  
+              
+            // 渲染第一页  
+            const canvas = document.getElementById('pdfCanvas');  
+            const width = firstPage.W;  
+            const height = firstPage.H;  
+              
+            canvas.width = width;  
+            canvas.height = height;  
+              
+            // 获取页面像素数据  
+            const pixmapPtr = file.getPagePixmap(0, width, height, 0xFFFFFF);  
+              
+            if (pixmapPtr) {  
+                // 从 WASM 内存获取像素数据  
+                const pixelData = file.getUint8ClampedArray(pixmapPtr, width * height * 4);  
+                  
+                // 创建 ImageData 并绘制到 canvas  
+                const ctx = canvas.getContext('2d');  
+                const imageData = new ImageData(pixelData, width, height);  
+                ctx.putImageData(imageData, 0, 0);  
+                  
+                // 释放内存  
+                file.free(pixmapPtr);  
+                  
+                console.log("First page rendered successfully");  
+            } else {  
+                console.error("Failed to get pixmap");  
+            }  
+        }  
+    </script>  
+</body>  
+</html>
